@@ -1046,6 +1046,13 @@ let rec is_lvalue e =
   | ECompound _ -> true
   | _ -> false
 
+(* Check if a C expression is a string literal *)
+
+let is_string_constant e =
+  match e.edesc with
+  | EConst (CStr _) | EConst (CWStr _ ) -> true
+  | _ -> false
+
 (* Check that a C expression is a modifiable l-value: an l-value
    whose type is not const, neither an array type, nor a function type,
    nor an incomplete type. *)

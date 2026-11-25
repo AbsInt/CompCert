@@ -1639,6 +1639,24 @@ let rec elab_list env zi il first =
         let (desig, env) = elab_designator loc env (I.to_top zi) desig in
         elab_item env desig item il'
 
+and elab_string_init env zi cst ty_elt sz il =
+  match cst, unroll env ty_elt with
+  | CStr s, TInt((IChar | ISChar | IUChar), _) ->
+      if not (I.index_below (Int64.of_int(String.length s - 1)) sz) then
+        warning loc Unnamed "initializer string for array of chars %s is too long" (I.name zi);
+      elab_list env (I.set zi (init_char_array_string sz s)) il false
+  | CStr _, _ ->
+      error loc "initialization of an array of non-char elements with a string literal";
+      elab_list env zi il false
+  | CWStr(s, ik), TInt(_, _) when compatible_types AttrIgnoreTop env ty_elt (TInt(ik, [])) ->
+      if not (I.index_below (Int64.of_int(List.length s - 1)) sz) then
+        warning loc Unnamed "initializer string for array of wide chars %s is too long" (I.name zi);
+      elab_list env (I.set zi (init_int_array_wstring sz s)) il false
+  | CWStr _, _ ->
+      error loc "type mismatch between array destination and wide string literal";
+      elab_list env zi il false
+  | _ -> assert false
+
 (* Perform the initialization described by [item] for the current
    subobject of state [zi].  Continue initializing with the list [il]. *)
 
@@ -1652,23 +1670,7 @@ and elab_item env zi item il =
     TArray(ty_elt, sz, _)
     when is_integer_type env ty_elt ->
       warn_C11_literals loc w "string literals";
-      begin match elab_string_literal loc w s, unroll env ty_elt with
-      | CStr s, TInt((IChar | ISChar | IUChar), _) ->
-          if not (I.index_below (Int64.of_int(String.length s - 1)) sz) then
-            warning loc Unnamed "initializer string for array of chars %s is too long" (I.name zi);
-          elab_list env (I.set zi (init_char_array_string sz s)) il false
-      | CStr _, _ ->
-          error loc "initialization of an array of non-char elements with a string literal";
-          elab_list env zi il false
-      | CWStr(s, ik), TInt(_, _) when compatible_types AttrIgnoreTop env ty_elt (TInt(ik, [])) ->
-          if not (I.index_below (Int64.of_int(List.length s - 1)) sz) then
-            warning loc Unnamed "initializer string for array of wide chars %s is too long" (I.name zi);
-          elab_list env (I.set zi (init_int_array_wstring sz s)) il false
-      | CWStr _, _ ->
-          error loc "type mismatch between array destination and wide string literal";
-          elab_list env zi il false
-      | _ -> assert false
-      end
+      elab_string_init env zi (elab_string_literal loc w s) ty_elt sz il
   (* Brace-enclosed compound initializer *)
   | COMPOUND_INIT il', _ ->
       (* Process the brace-enclosed stuff, obtaining its initializer *)
@@ -1697,6 +1699,9 @@ and elab_single env zi a il =
       (* This is a composite that can be initialized directly
          from the expression: do as above *)
       elab_list env (I.set zi (Init_single a)) il false
+  | TArray (ty_elt, sz, _) when is_integer_type env ty_elt && is_string_constant a ->
+      let cst = match a.edesc with EConst cst -> cst | _ -> assert false in
+      elab_string_init env zi cst ty_elt sz il
   | TStruct _ | TUnion _ | TArray _ ->
       (* This is an aggregate.
          At top, explicit { } are required. *)

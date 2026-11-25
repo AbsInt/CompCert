@@ -242,6 +242,8 @@ val is_literal_0 : exp -> bool
   (* Is the given expression the integer literal "0"?  *)
 val is_lvalue : exp -> bool
   (* Is the given expression a l-value? *)
+val is_string_constant : exp -> bool
+  (* Is the given expression a string constant *)
 val is_modifiable_lvalue : Env.t -> exp -> bool
   (* Is the given expression a modifiable l-value? *)
 val valid_assignment : Env.t -> exp -> typ -> bool
