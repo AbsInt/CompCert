@@ -373,10 +373,11 @@ let rec next_arg_locations ir fr ofs = function
       if ir < 8
       then next_arg_locations (ir + 1) fr ofs l
       else next_arg_locations ir fr (ofs + 4) l
-  | (Tfloat | Tsingle | Tany64) :: l ->
+  | (Tfloat | Tsingle | Tany64 as ty) :: l ->
+      let sz = if Archi.single_passed_as_single && ty = Tsingle then 4 else 8 in
       if fr < 8
       then next_arg_locations ir (fr + 1) ofs l
-      else next_arg_locations ir fr (align ofs 8 + 8) l
+      else next_arg_locations ir fr (align ofs sz + sz) l
   | Tlong :: l ->
       let ir = align ir 2 in
       if ir < 8
