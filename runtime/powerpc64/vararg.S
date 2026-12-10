@@ -128,7 +128,7 @@ __compcert_va_float64:
 	stw     r5, 4(r3)       // update ap->stk
         blr
         .type   __compcert_va_float64, @function
-        .size   __compcert_va_float64, .-__compcert_va_int64
+        .size   __compcert_va_float64, .-__compcert_va_float64
 
         .balign 16
         .globl __compcert_va_composite
