@@ -161,6 +161,8 @@ val is_arith_type : Env.t -> typ -> bool
   (* Is type integer or float? *)
 val is_pointer_type : Env.t -> typ -> bool
   (* Is type a pointer type? *)
+val is_void_pointer_type : Env.t -> typ -> bool
+  (* Is type [void *] type? *)
 val is_scalar_type : Env.t -> typ -> bool
   (* Is type integer, float or pointer? *)
 val is_composite_type : Env.t -> typ -> bool
@@ -238,8 +240,10 @@ val is_call_to_fun : exp -> string -> bool
   (* Test whether the caller is the given function *)
 val is_debug_stmt : stmt -> bool
   (* Is the given statement a call to debug builtin? *)
-val is_literal_0 : exp -> bool
-  (* Is the given expression the integer literal "0"?  *)
+val is_null_constant : Env.t -> exp -> bool
+  (* Is the given expression an integer constant expression equal to 0?  *)
+val is_null_pointer_constant : Env.t -> exp -> bool
+  (* Is the given expression a null pointer constant?  *)
 val is_lvalue : exp -> bool
   (* Is the given expression a l-value? *)
 val is_modifiable_lvalue : Env.t -> exp -> bool
@@ -269,6 +273,10 @@ val is_bitfield: Env.t -> exp -> bool
   (* Test whether the expression is a bit-field *)
 val contains_flex_array_mem : Env.t  -> typ -> bool
   (* Is this a struct with a flexible array member *)
+val type_conditional:
+     Env.t -> exp -> exp ->
+     [ `OK of typ | `Null1 of typ | `Null2 of typ | `Tolerance of typ | `Error ]
+  (* Return the type of the result of a :? conditional expression *)
 
 (* Constructors *)
 
@@ -319,3 +327,7 @@ val subst_expr: exp IdentMap.t -> exp -> exp
 val subst_init: exp IdentMap.t -> init -> init
 val subst_decl: exp IdentMap.t -> decl -> decl
 val subst_stmt: exp IdentMap.t -> stmt -> stmt
+
+(* Forward declarations *)
+
+val fwd_is_null_constant: (Env.t -> exp -> bool) ref

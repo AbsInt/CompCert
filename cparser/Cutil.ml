@@ -21,7 +21,6 @@ open C
 open Env
 open Machine
 
-
 (* Empty location *)
 
 let no_loc = ("", -1)
@@ -801,6 +800,11 @@ let is_pointer_type env t =
   | TPtr _ -> true
   | _ -> false
 
+let is_void_pointer_type env t =
+  match unroll env t with
+  | TPtr(t', _) -> is_void_type env t'
+  | _ -> false
+
 let is_scalar_type env t =
   match unroll env t with
   | TInt(_, _) -> true
@@ -1072,13 +1076,24 @@ let is_modifiable_lvalue env e =
      | _ -> true
      end
 
-(* Check that a C expression is the literal "0", which can be used
-   as a pointer. *)
+(* Check that a C expression is an integer constant expression with value 0 *)
+(* Forward declaration, implemented in Ceval.ml *)
 
-let is_literal_0 e =
+let fwd_is_null_constant : (Env.t -> exp -> bool) ref =
+  ref (fun _ _ -> assert false)
+
+let is_null_constant env e = !fwd_is_null_constant env e
+
+(* Check that a C expression is a null pointer constant:
+   an integer constant expression with value 0, or such an expression
+   cast to type "void *" *)
+
+let rec is_null_pointer_constant env e =
   match e.edesc with
-  | EConst(CInt(0L, _, _)) -> true
-  | _ -> false
+  | ECast(ty, e') when is_void_pointer_type env ty ->
+      is_null_pointer_constant env e'
+  | _ ->
+      is_null_constant env e
 
 (* Check that a C statement is a debug annotation *)
 
@@ -1132,7 +1147,7 @@ let valid_assignment_attr afrom ato =
 let valid_assignment env from tto =
   match pointer_decay env from.etyp, pointer_decay env tto with
   | (TInt _ | TFloat _ | TEnum _), (TInt _ | TFloat _ | TEnum _) -> true
-  | TInt _, TPtr _ -> is_literal_0 from
+  | TInt _, TPtr _ -> is_null_constant env from
   | TPtr(ty, _), TPtr(ty', _) ->
       valid_assignment_attr (attributes_of_type env ty)
                             (attributes_of_type env ty')
@@ -1163,6 +1178,46 @@ let int_pointer_conversion env tfrom tto =
   | (TInt _ | TEnum _),(TPtr _)
   | (TPtr _),(TInt _ | TEnum _) -> true
   | _,_ -> false
+
+(* Helper for type-checking of conditional expressions.  ISO C2011, 6.5.15 *)
+
+let type_conditional env b1 b2 =
+  match pointer_decay env b1.etyp, pointer_decay env b2.etyp with
+  | (TInt _ | TFloat _ | TEnum _), (TInt _ | TFloat _ | TEnum _) ->
+      (* Both operands have arithmetic type *)
+      `OK (binary_conversion env b1.etyp b2.etyp)
+  | TPtr(ty1, _), _ when is_null_pointer_constant env b2 ->
+      (* One operand is a pointer and the other is a null pointer constant *)
+      `Null2 (TPtr(ty1, []))
+  | _, TPtr(ty2, _) when is_null_pointer_constant env b1 ->
+      (* One operand is a pointer and the other is a null pointer constant *)
+      `Null1 (TPtr(ty2, []))
+  | TPtr(ty1, _), TPtr(ty2, _) ->
+      (* Both operands are pointers *)
+      (* The result type is a pointer to a type qualified with all the type
+         qualifiers of the types referenced by both operands *)
+      let a = add_attributes (attributes_of_type env ty1)
+                             (attributes_of_type env ty2) in
+      if is_void_type env ty1 || is_void_type env ty2 then
+        (* One operand is a pointer to void *)
+        `OK (TPtr(TVoid a, []))
+      else begin
+        match combine_types AttrIgnoreTop env ty1 ty2 with
+        | Some ty ->
+            (* Pointers to compatible types or differently-qualified versions
+               of compatible types *)
+            `OK (TPtr(ty, []))
+        | None ->
+            `Tolerance (TPtr(TVoid a, []))
+      end
+  | ty1, ty2 ->
+      let ty1 = erase_attributes_type env ty1
+      and ty2 = erase_attributes_type env ty2 in
+      match combine_types AttrIgnoreTop env ty1 ty2 with
+      | Some ty ->
+          `OK ty
+      | None ->
+          `Error
 
 (* Construct an integer constant *)
 

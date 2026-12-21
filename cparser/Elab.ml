@@ -1976,26 +1976,16 @@ let elab_expr ctx loc env a =
             error "first argument of '__builtin_sel' is not a scalar type (invalid %a)"
                (print_typ env) b1.etyp;
           let tyres =
-            match pointer_decay env b2.etyp, pointer_decay env b3.etyp with
-            | (TInt _ | TFloat _ | TEnum _), (TInt _ | TFloat _ | TEnum _) ->
-                binary_conversion env b2.etyp b3.etyp
-            | (TPtr(ty1, a1) as pty1), (TPtr(ty2, a2)  as pty2) ->
-                if is_void_type env ty1 || is_void_type env ty2 then
-                  TPtr(TVoid (add_attributes a1 a2), [])
-                else begin
-                  match combine_types AttrIgnoreAll env pty1 pty2 with
-                  | None ->
-                      warning Pointer_type_mismatch "the second and third arguments of '__builtin_sel' have incompatible pointer types (%a and %a)"
-                     (print_typ env) pty1  (print_typ env) pty2;
-                     (* tolerance *)
-                     TPtr(TVoid (add_attributes a1 a2), [])
-                  | Some ty -> ty
-                end
-            | _, _ ->
-                fatal_error "wrong types (%a and %a) for the second and third arguments of '__builtin_sel'"
-                  (print_typ env) b2.etyp (print_typ env) b3.etyp
-
-            in
+            begin match type_conditional env b2 b3 with
+            | `OK ty | `Null1 ty | `Null2 ty -> ty
+            | `Tolerance ty ->
+                warning Pointer_type_mismatch "the second and third argument of '__builtin_sel' have incompatible pointer types (%a and %a)"
+                        (print_typ env) b2.etyp (print_typ env) b3.etyp;
+                ty
+            | `Error ->
+                fatal_error "the second and third argument of '__builtin_sel' have incompatible types (%a and %a)"
+                         (print_typ env) b2.etyp (print_typ env) b3.etyp
+            end in
           { edesc = ECall(b0, [b1; b2; b3]); etyp = tyres }, env
       | _ ->
           fatal_error "'__builtin_sel' expect 3 arguments"
@@ -2312,36 +2302,20 @@ let elab_expr ctx loc env a =
       if not (is_scalar_type env b1.etyp) then
         error "first argument of '?:' is not a scalar type (invalid %a)"
            (print_typ env) b1.etyp;
-      begin match pointer_decay env b2.etyp, pointer_decay env b3.etyp with
-      | (TInt _ | TFloat _ | TEnum _), (TInt _ | TFloat _ | TEnum _) ->
-          { edesc = EConditional(b1, b2, b3);
-            etyp = binary_conversion env b2.etyp b3.etyp },env
-      | (TPtr(ty1, a1) as pty1), (TPtr(ty2, a2)  as pty2) ->
-          let tyres =
-            if is_void_type env ty1 || is_void_type env ty2 then
-              TPtr(TVoid (add_attributes a1 a2), [])
-            else
-              match combine_types AttrIgnoreAll env
-                                  (TPtr(ty1, a1)) (TPtr(ty2, a2)) with
-              | None ->
-                  warning Pointer_type_mismatch "the second and third argument of '?:' have incompatible pointer types (%a and %a)"
-                     (print_typ env) pty1  (print_typ env) pty2;
-                  (* tolerance *)
-                  TPtr(TVoid (add_attributes a1 a2), [])
-              | Some ty -> ty
-            in
-          { edesc = EConditional(b1, b2, b3); etyp = tyres },env
-      | TPtr(ty1, a1), TInt _ when is_literal_0 b3 ->
-          { edesc = EConditional(b1, b2, nullconst); etyp = TPtr(ty1, []) },env
-      | TInt _, TPtr(ty2, a2) when is_literal_0 b2 ->
-          { edesc = EConditional(b1, nullconst, b3); etyp = TPtr(ty2, []) },env
-      | ty1, ty2 ->
-          match combine_types AttrIgnoreAll env ty1 ty2 with
-          | None ->
-              fatal_error "the second and third argument of '?:' incompatible types (%a and %a)"
-                 (print_typ env) ty1  (print_typ env) ty2
-          | Some tyres ->
-              { edesc = EConditional(b1, b2, b3); etyp = tyres },env
+      begin match type_conditional env b2 b3 with
+      | `OK ty ->
+          { edesc = EConditional(b1, b2, b3); etyp = ty }, env
+      | `Null1 ty ->
+          { edesc = EConditional(b1, intconst 0L IInt, b3); etyp = ty }, env
+      | `Null2 ty ->
+          { edesc = EConditional(b1, b2, intconst 0L IInt); etyp = ty }, env
+      | `Tolerance ty ->
+          warning Pointer_type_mismatch "the second and third argument of '?:' have incompatible pointer types (%a and %a)"
+                  (print_typ env) b2.etyp (print_typ env) b3.etyp;
+          { edesc = EConditional(b1, b2, b3); etyp = ty }, env
+      | `Error ->
+          fatal_error "the second and third argument of '?:' have incompatible types (%a and %a)"
+                   (print_typ env) b2.etyp (print_typ env) b3.etyp
       end
 
 (* 6.5.16 Assignment expressions *)
@@ -2469,9 +2443,9 @@ let elab_expr ctx loc env a =
         match pointer_decay env b1.etyp, pointer_decay env b2.etyp with
         | (TInt _ | TFloat _ | TEnum _), (TInt _ | TFloat _ | TEnum _) ->
             EBinop(op, b1, b2, binary_conversion env b1.etyp b2.etyp)
-        | TInt _, TPtr(ty, _) when is_literal_0 b1 ->
+        | TInt _, TPtr(ty, _) when is_null_constant env b1 ->
             EBinop(op, nullconst, b2, TPtr(ty, []))
-        | TPtr(ty, _), TInt _ when is_literal_0 b2 ->
+        | TPtr(ty, _), TInt _ when is_null_constant env b2 ->
             EBinop(op, b1, nullconst, TPtr(ty, []))
         | TPtr(ty1, _), TPtr(ty2, _)
           when is_void_type env ty1 ->
