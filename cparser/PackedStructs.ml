@@ -335,10 +335,15 @@ let transf_init loc env i =
      byte-swapping is needed, with target type [ty] *)
   let rec trinit swap = function
   | Init_single e as i ->
+      (* A constant expression performs no memory accesses, so it should be
+         invariant by the byte-swapping transformation.  However, we
+         still need to check that it doesn't take the address of a
+         byte-swapped field.  So, we translate the constant expression. *)
+      let e' = transf_expr loc env Val e in
       begin match swap with
-      | None -> i
+      | None -> Init_single e'
       | Some ty ->
-          match Ceval.constant_expr env ty e with
+          match Ceval.constant_expr env ty e' with
           | Some(CInt(n, ik, _)) ->
               let n' = byteswap_int (sizeof_ikind ik) n in
               Init_single {edesc = EConst(CInt(n', ik, "")); etyp = e.etyp}
