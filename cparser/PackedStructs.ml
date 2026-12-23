@@ -180,13 +180,13 @@ let bswap_write loc env lhs rhs =
         lookup_function env (sprintf "__builtin_write%d_reversed" bsize) in
       let fn = {edesc = EVar id; etyp = fty} in
       let args = [ecast_opt env (TPtr(aty,[])) (eaddrof lhs);
-                  ecast_opt env aty rhs] in
+                  ecast_opt env ty rhs] in
       {edesc = ECall(fn, args); etyp = TVoid[]}
     end else begin
       let (id, fty) =
         lookup_function env (sprintf "__builtin_bswap%d" bsize) in
       let fn = {edesc = EVar id; etyp = fty} in
-      let args = [ecast_opt env aty rhs] in
+      let args = [ecast_opt env ty rhs] in
       let call = {edesc = ECall(fn, args); etyp = aty} in
       eassign lhs (ecast_opt env ty call)
     end
