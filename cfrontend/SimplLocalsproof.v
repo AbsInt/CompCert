@@ -1118,7 +1118,6 @@ Theorem store_params_correct:
   /\ match_envs j cenv e le m' lo hi te tle tlo thi
   /\ Mem.nextblock tm' = Mem.nextblock tm.
 Proof.
-Local Opaque Conventions1.parameter_needs_normalization.
   induction 1; simpl; intros until targs; intros NOREPET CASTED VINJ MENV MINJ TLE LE.
 - (* base case *)
   inv VINJ. exists tle2; exists tm; split. apply star_refl. split. auto. split. auto.
@@ -1138,16 +1137,7 @@ Local Opaque Conventions1.parameter_needs_normalization.
     apply TLE. intuition.
     eauto.
   intros (tle & tm' & U & V & X & Y & Z).
-  exists tle, tm'; split; [|auto].
-  destruct (Conventions1.parameter_needs_normalization (argtype_of_type ty)); [|assumption].
-  assert (A: tle!id = Some v').
-  { erewrite bind_parameter_temps_inv by eauto. apply PTree.gss. }
-  eapply star_left. constructor.
-  eapply star_left. econstructor. eapply make_cast_correct.
-    constructor; eauto. apply cast_val_casted; auto. eapply val_casted_inject; eauto.
-  rewrite PTree.gsident by auto.
-  eapply star_left. constructor. eassumption.
-  traceEq. traceEq. traceEq.
+  exists tle, tm'; split; auto.
 + (* still in memory *)
   inv MV; try congruence. rewrite ENV in H; inv H.
   exploit assign_loc_inject; eauto.
@@ -1987,7 +1977,7 @@ Lemma find_label_store_params:
   forall s k params, find_label lbl (store_params cenv params s) k = find_label lbl s k.
 Proof.
   induction params; simpl. auto.
-  destruct a as [id ty]. destruct (VSet.mem id cenv); [destruct Conventions1.parameter_needs_normalization|]; auto.
+  destruct a as [id ty]. destruct (VSet.mem id cenv); auto.
 Qed.
 
 Lemma find_label_add_debug_vars:

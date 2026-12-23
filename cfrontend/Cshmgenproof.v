@@ -1106,6 +1106,55 @@ Proof.
   + econstructor; eauto.
 Qed.
 
+Lemma make_normalization_correct_2:
+  forall e le m a v t,
+  eval_expr ge e le m a v ->
+  Val.has_argtype v (argtype_of_type t) ->
+  eval_expr ge e le m (make_normalization t a) v.
+Proof.
+  intros. destruct t; auto. destruct i; auto.
+  all: apply make_normalization_correct; auto.
+- destruct s; simpl in H0; destruct v; try contradiction; constructor; red; auto.
+- destruct s; simpl in H0; destruct v; try contradiction; constructor; red; auto.
+- simpl in H0. destruct v; try contradiction; constructor; red; auto.
+Qed.
+
+Remark bind_parameters_temp_outside:
+  forall id params vargs le0 le,
+  bind_parameter_temps params vargs le0 = Some le ->
+  ~In id (var_names params) ->
+  le!id = le0!id.
+Proof.
+  induction params as [ | [param ty] params ]; simpl; intros.
+- destruct vargs; inv H. auto.
+- destruct vargs; try discriminate.
+  erewrite IHparams by eauto. apply PTree.gso. intuition congruence.
+Qed.
+
+Lemma normalize_parameters_correct:
+  forall f body k e m params vargs le0 le,
+  Val.has_argtype_list vargs (map argtype_of_type (type_of_params params)) ->
+  list_norepet (var_names params) ->
+  bind_parameter_temps params vargs le0 = Some le ->
+  star step ge (State f (normalize_parameters params body) k e le m) E0 (State f body k e le m).
+Proof.
+Local Opaque Conventions1.parameter_needs_normalization.
+  induction params as [ | [id ty] params]; simpl; intros.
+- apply star_refl.
+- destruct vargs as [ | varg vargs ]; try discriminate. inv H0. inv H.
+  destruct Conventions1.parameter_needs_normalization.
+  + assert (le!id = Some varg).
+    { erewrite bind_parameters_temp_outside by eauto. apply PTree.gss. }
+    eapply star_step. constructor.
+    eapply star_step. constructor.
+    eapply make_normalization_correct_2; eauto. constructor; auto.
+    eapply star_step. constructor.
+    rewrite PTree.gsident by auto.
+    eapply IHparams; eauto.
+    traceEq. traceEq. traceEq.
+  + eapply IHparams; eauto.
+Qed.
+
 End CONSTRUCTORS.
 
 (** * Basic preservation invariants *)
@@ -1678,6 +1727,15 @@ Proof.
   eapply transl_find_label_ls; eauto.
 Qed.
 
+Lemma find_label_normalize: forall body params,
+  find_label lbl (normalize_parameters params body) = find_label lbl body.
+Proof.
+Local Opaque Conventions1.parameter_needs_normalization.
+  induction params as [ | [param ty] params]; simpl.
+- auto.
+- destruct Conventions1.parameter_needs_normalization; auto.
+Qed.
+
 End FIND_LABEL.
 
 (** Properties of call continuations *)
@@ -1940,7 +1998,7 @@ Proof.
   rewrite H.
   intros [ts' [tk'' [nbrk' [ncnt' [A [B C]]]]]].
   econstructor; split.
-  apply plus_one. constructor. simpl. eexact A.
+  apply plus_one. constructor. simpl. rewrite find_label_normalize. eexact A.
   econstructor; eauto. constructor.
 
 - (* internal function *)
@@ -1951,15 +2009,17 @@ Proof.
   intros [te1 [C D]].
   simpl in TY. unfold type_of_function in TY.
   econstructor; split.
-  apply plus_one. eapply step_internal_function.
+  eapply plus_left. eapply step_internal_function.
   simpl. replace (map snd (Clight.fn_params f)) with targs. exact CASTED.
   unfold type_of_params in TY; congruence.
   simpl. erewrite transl_vars_names by eauto. assumption.
   simpl. assumption.
   simpl. assumption.
-  simpl; eauto.
+  simpl; eexact C.
   simpl. rewrite create_undef_temps_match. eapply bind_parameter_temps_match; eauto.
-  simpl. econstructor; eauto.
+  eapply normalize_parameters_correct; eauto. inv TY; auto.
+  traceEq.
+  econstructor; eauto.
   unfold transl_function. rewrite EQ; simpl. rewrite EQ1; simpl. auto.
   constructor.
   replace (fn_return f) with tres. eassumption. congruence. 
