@@ -43,21 +43,6 @@ let rec can_byte_swap env ty =
   | TArray(ty_elt, _, _) -> can_byte_swap env ty_elt
   | _ -> (false, false)
 
-(* "Safe" [alignof] function, with detection of incomplete types. *)
-
-let safe_alignof loc env ty =
-  match alignof env ty with
-  | Some al -> al
-  | None ->
-      error loc "incomplete type for a struct field"; 1
-
-(* Remove existing [_Alignas] attributes and add the given [_Alignas] attr. *)
-
-let remove_alignas_attr attrs =
-  List.filter (function AAlignas _ -> false | _ -> true) attrs
-let set_alignas_attr al attrs =
-  add_attributes [AAlignas al] (remove_alignas_attr attrs)
-
 (* Rewriting field declarations *)
 
 let transf_field_decl mfa swapped loc env struct_id f =
@@ -73,46 +58,44 @@ let transf_field_decl mfa swapped loc env struct_id f =
       Hashtbl.add byteswapped_fields (struct_id, f.fld_name) ()
   end;
   (* Reduce alignment if requested *)
-  if mfa = 0 then f else begin
-    if f.fld_bitfield <> None then begin
-      error loc "bit fields in packed structs are not supported";
-      f
-    end else
-      let al = safe_alignof loc env f.fld_typ in
-      { f with fld_typ =
-          change_attributes_type env (set_alignas_attr (min mfa al)) f.fld_typ }
-  end
-
-(* Rewriting struct declarations *)
-
-let transf_struct_decl mfa msa swapped loc env struct_id attrs ml =
-  let attrs' =
-    remove_custom_attributes  ["packed";"__packed__"] attrs in
-  let ml' =
-    List.map (transf_field_decl mfa swapped loc env struct_id) ml in
-  if msa = 0 then (attrs', ml') else begin
-    (* [Cutil.composite_info_def] takes packing parameters into account.
-       Hence the alignment it returns is the correct alignment for
-       the transformed struct. *)
-    let ci = Cutil.composite_info_def env Struct attrs ml in
-    match ci.ci_alignof with
-    | None -> error loc "incomplete struct"; (attrs', ml')
-    | Some al -> (set_alignas_attr al attrs', ml')
-  end
+  if mfa = 0 then f else reduce_field_alignment env ~max_align: mfa f
 
 (* Rewriting composite declarations *)
 
+let transf_composite_decl mfa msa swapped loc env su id attrs ml ci =
+  let attrs' =
+    remove_custom_attributes  ["packed";"__packed__"] attrs in
+  let ml' =
+    List.map (transf_field_decl mfa swapped loc env id) ml in
+  if msa = 0 then
+    (attrs', ml')
+  else begin
+    (* [Cutil.composite_info_def] takes packing parameters into account.
+       Hence the alignment it returns is the correct alignment for
+       the transformed struct. *)
+    match ci.ci_alignof with
+    | None -> error loc "incomplete struct"; (attrs', ml')
+    | Some al -> (add_attributes [AAlignas al] attrs', ml')
+  end
+
 let transf_composite loc env su id attrs ml =
-  match su with
-  | Union -> (attrs, ml)
-  | Struct ->
-      let (mfa, msa, swapped) =
-        match find_custom_attributes ["packed";"__packed__"] attrs with
-        | []  -> (0, 0, false)
-        | [_] -> Cutil.packing_parameters attrs
-        | _   -> error loc "multiple __packed__ attributes";
-                 (0, 0, false) in
-      transf_struct_decl mfa msa swapped loc env id attrs ml
+  match find_custom_attributes ["packed";"__packed__"] attrs with
+  | [] -> (attrs, ml)
+  | [_] ->
+      let (mfa, msa, swapped) = Cutil.packing_parameters attrs in
+      let ci = Cutil.composite_info_def env su attrs ml in
+      let (attrs', ml' as res) =
+        transf_composite_decl mfa msa swapped loc env su id attrs ml ci in
+      let ci' = Cutil.composite_info_def env su attrs' ml' in
+      (* Consistency check *)
+      if not (ci'.ci_members = ci.ci_members
+              && ci'.ci_alignof = ci.ci_alignof
+              && ci'.ci_sizeof = ci.ci_sizeof) then
+        error loc "error during expansion of packed composite, please report";
+      res
+  | _ ->
+      error loc "multiple __packed__ attributes";
+      (attrs, ml)
 
 (* Accessor functions *)
 

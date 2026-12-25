@@ -578,10 +578,10 @@ let sizeof_union env members =
    but not given an offset.
    Not done here but in composite_info_def: rounding size to alignment. *)
 
-let sizeof_layout_struct env members ma =
+let sizeof_layout_struct env members =
 
   let align_bit_offset pos a =
-    align pos (8 * (if ma > 0 && a > ma then ma else a)) in
+    align pos (8 * a) in
 
   let record_field name pos =
     assert (pos mod 8 = 0);
@@ -626,15 +626,14 @@ let sizeof_layout_struct env members ma =
       end
   in sizeof_rec 0 [] members
 
-let sizeof_struct env members ma =
-  match sizeof_layout_struct env members ma with
+let sizeof_struct env members =
+  match sizeof_layout_struct env members with
   | None -> None
   | Some(bitsize, offsets) -> Some ((bitsize + 7) / 8)
 
 (* Compute the offsets of all non-bitfield members of a struct. *)
-let struct_layout env attrs members =
-  let (ma, _, _) = packing_parameters attrs in
-  match sizeof_layout_struct env members ma with
+let struct_layout env members =
+  match sizeof_layout_struct env members with
   | Some(bitsize, offsets) -> offsets
   | None -> []
 
@@ -643,7 +642,7 @@ let offsetof env ty field =
   match unroll env ty with
   | TStruct (id, _) ->
       let str = Env.find_struct env id in
-      let offsets = struct_layout env str.ci_attr str.ci_members in
+      let offsets = struct_layout env str.ci_members in
       begin try
         List.assoc field.fld_name offsets
       with Not_found ->
@@ -662,6 +661,23 @@ let incomplete_type env t =
     | Some _ -> false
   end
 
+(* Reduce the alignment of a composite field to honor the [packed] attribute.
+   For compatibility with GCC and Clang, fields that are explicitly aligned
+   using [_Alignas] or the [aligned] attribute keep their alignment. *)
+
+let reduce_field_alignment env ~max_align f =
+  let ty = f.fld_typ in
+  if alignas_attribute (attributes_of_type env ty) > 0 then
+    f (* preserve explicit alignment *)
+  else begin
+    match alignof env ty with
+    | None -> f   (* should not happen *)
+    | Some a ->
+        if a <= max_align
+        then f
+        else { f with fld_typ = add_attributes_type [AAlignas(max_align)] ty }
+  end
+
 (* Computing composite_info records *)
 
 let composite_info_decl su attr =
@@ -671,34 +687,25 @@ let composite_info_decl su attr =
 
 let composite_info_def env su attr m =
   let (max_field_align, min_struct_align, swapped) = packing_parameters attr in
+  (* For packed structs, reduce the alignment of fields *)
+  let m =
+    if max_field_align > 0
+    then List.map (reduce_field_alignment env ~max_align: max_field_align) m
+    else m in
   let attr_align = alignas_attribute attr in
   let natural_align = alignof_struct_union env m in
   let al =
     (* alignas takes precedence over packing *)
-    if attr_align > 0 then Some attr_align
-    (* ignore packing on unions for compatibility with earlier versions *)
-    else if su = Union then natural_align
-    else begin
+    if attr_align > 0 then Some attr_align else begin
       match natural_align with
       | None -> None
       | Some a ->
-          (* If max_field_align is given, reduce natural alignment a
-             to be at most max_field_align *)
-          let a =
-            if max_field_align > 0 && a > max_field_align
-            then max_field_align
-            else a in
-          (* If min_struct_align is given, increase alignment a
-             to be at least min_struct_align *)
-          let a =
-            if min_struct_align > 0 && a < min_struct_align
-            then min_struct_align
-            else a in
-          Some a
-      end in
+          Some (if min_struct_align > 0 && a < min_struct_align
+                then min_struct_align else a)
+    end in
   let sz =
     match su with
-    | Struct -> sizeof_struct env m max_field_align
+    | Struct -> sizeof_struct env m
     | Union -> sizeof_union env m
   in
   { ci_kind = su; ci_members = m;

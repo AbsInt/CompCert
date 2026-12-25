@@ -142,12 +142,20 @@ val composite_info_decl:
   struct_or_union -> attributes -> Env.composite_info
 val composite_info_def:
   Env.t -> struct_or_union -> attributes -> field list -> Env.composite_info
+
+(* Operations on field declarations *)
+
 val offsetof:
   Env.t -> typ -> field -> int
-(* Compute the offset of a struct member *)
+  (* Compute the offset of a struct member *)
+val reduce_field_alignment:
+  Env.t -> max_align:int -> field -> field
+  (* Add [_Alignas(max_align)] attribute if needed to make sure that
+     the natural alignment of the field is [<= max_align]. *)
+
 val cautious_mul: int64 -> int -> int option
-(* Overflow-avoiding multiplication of an int64 and an int, with
-   result in type int. *)
+  (* Overflow-avoiding multiplication of an int64 and an int, with
+     result in type int. *)
 
 (* Type classification functions *)
 
