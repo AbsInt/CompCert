@@ -226,6 +226,11 @@ Definition minf (v1 v2: val) : val :=
   | _, _ => Vundef
   end.
 
+(** External oracle to determine whether a symbol is subject to 
+    run-time relocation by the dynamic linker.  *)
+
+Parameter symbol_is_relocatable: ident -> bool.
+
 (** In addressing modes, offsets are 32-bit signed integers, even in
     64-bit mode.  The following function checks that an addressing
     mode is valid, i.e. that the offsets are in range.
@@ -240,7 +245,11 @@ Definition minf (v1 v2: val) : val :=
     must fit in 32 bits.  The "small code model" guarantees that
     this will fit if the offset is between [-2^24] and [2^24-1],
     under the assumption that no global variable is bigger than
-    [2^24] bytes. *)
+    [2^24] bytes.
+
+    Finally, the [Aglobal], [Abased] and [Abasedscaled] modes can only
+    be used for statically-linked symbols, and must not be used
+    for dynamically-linked symbols. *)
 
 Definition offset_in_range (n: Z) : bool := 
   zle Int.min_signed n && zle n Int.max_signed.
@@ -254,17 +263,21 @@ Definition ptroffset_in_range (n: ptrofs) : bool :=
 Definition addressing_valid (a: addressing) : bool :=
   if Archi.ptr64 then
     match a with
-    | Aindexed n => offset_in_range n
-    | Aindexed2 n => offset_in_range n
-    | Ascaled sc ofs => offset_in_range ofs
-    | Aindexed2scaled sc ofs => offset_in_range ofs
-    | Aglobal s ofs => ptroffset_in_range ofs
-    | Abased s ofs => ptroffset_in_range ofs
-    | Abasedscaled sc s ofs => ptroffset_in_range ofs
-    | Ainstack ofs => offset_in_range (Ptrofs.signed ofs)
+    | Aindexed ofs | Aindexed2 ofs | Ascaled _ ofs | Aindexed2scaled _ ofs =>
+        offset_in_range ofs
+    | Aglobal s ofs | Abased s ofs | Abasedscaled _ s ofs =>
+        negb (symbol_is_relocatable s) && ptroffset_in_range ofs
+    | Ainstack ofs =>
+        offset_in_range (Ptrofs.signed ofs)
     end
-  else true.
-  
+  else
+    match a with
+    | Aglobal s _ | Abased s _ | Abasedscaled _ s _ =>
+        negb (symbol_is_relocatable s)
+    | _ =>
+        true
+    end.
+
 (** * Evaluation functions *)
 
 (** Evaluation of conditions, operators and addressing modes applied

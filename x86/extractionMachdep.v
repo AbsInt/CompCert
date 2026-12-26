@@ -16,7 +16,7 @@
 
 (* Additional extraction directives specific to the x86-64 port *)
 
-Require Archi SelectOp.
+Require Archi Op.
 
 (* Archi *)
 
@@ -25,9 +25,9 @@ Extract Constant Archi.win64 =>
     | ""cygwin"" when ptr64 -> true
     | _ -> false".
 
-(* SelectOp *)
+(* Op *)
 
-Extract Constant SelectOp.symbol_is_relocatable =>
+Extract Constant Op.symbol_is_relocatable =>
   "match Configuration.system with
     | ""macos"" -> Csymbol.is_external
     | ""cygwin"" -> if Archi.ptr64 then Csymbol.is_external else (fun _ -> false)
