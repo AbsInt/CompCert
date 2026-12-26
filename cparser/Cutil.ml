@@ -177,9 +177,8 @@ let rec unroll env t =
   | _ -> t
 
 (* Extracting the attributes of a type, including the attributes
-   attached to typedefs, structs and unions.  In other words,
-   typedefs are unrolled and composite definitions expanded
-   before extracting the attributes.  *)
+   attached to typedefs.  In other words, typedefs are unrolled before
+   extracting the attributes.  *)
 
 let rec attributes_of_type env t =
   match t with
@@ -190,25 +189,12 @@ let rec attributes_of_type env t =
   | TArray(ty, sz, a) -> add_attributes a (attributes_of_type env ty)
   | TFun(ty, params, vararg, a) -> a
   | TNamed(s, a) -> attributes_of_type env (unroll env t)
-  | TStruct(s, a) ->
-      begin match Env.find_struct env s with
-      | ci -> add_attributes ci.ci_attr a
-      | exception Env.Error(Env.Unbound_tag _) -> a
-      end
-  | TUnion(s, a) ->
-      begin match Env.find_union env s with
-      | ci -> add_attributes ci.ci_attr a
-      | exception Env.Error(Env.Unbound_tag _) -> a
-      end
-  | TEnum(s, a) ->
-      begin match Env.find_enum env s with
-      | ei -> add_attributes ei.ei_attr a
-      | exception Env.Error(Env.Unbound_tag _) -> a
-      end
+  | TStruct(s, a) -> a
+  | TUnion(s, a) -> a
+  | TEnum(s, a) -> a
 
 (* Extracting the attributes of a type, excluding the attributes
-   attached to typedefs, structs and unions.  In other words,
-   typedefs are not unrolled and composite definitions are not expanded. *)
+   attached to typedefs.  In other words, typedefs are not unrolled. *)
 
 let rec attributes_of_type_no_expand t =
   match t with
