@@ -586,7 +586,7 @@ module Target : TARGET =
     let print_var_info = elf_print_var_info
 
     let print_comm_symb oc sz name align =
-      if C2C.atom_is_static name then
+      if Csymbol.is_static name then
         fprintf oc "	.local	%a\n" symbol name;
         fprintf oc "	.comm	%a, %s, %d\n"
         symbol name

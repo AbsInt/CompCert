@@ -29,6 +29,6 @@ Extract Constant Archi.win64 =>
 
 Extract Constant SelectOp.symbol_is_relocatable =>
   "match Configuration.system with
-    | ""macos"" -> C2C.atom_is_external
-    | ""cygwin"" -> if Archi.ptr64 then C2C.atom_is_external else (fun _ -> false)
-    | _ -> C2C.atom_needs_GOT_access".
+    | ""macos"" -> Csymbol.is_external
+    | ""cygwin"" -> if Archi.ptr64 then Csymbol.is_external else (fun _ -> false)
+    | _ -> Csymbol.needs_GOT_access".

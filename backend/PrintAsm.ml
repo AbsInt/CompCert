@@ -62,7 +62,7 @@ module Printer(Target:TARGET) =
       reset_literals ()
 
     let get_section_names name =
-      match C2C.atom_sections name with
+      match Csymbol.sections name with
       | [t;l;j] -> (t, l, j)
       |    _    -> (Section_text, Section_literal 0, Section_jumptable)
 
@@ -74,7 +74,7 @@ module Printer(Target:TARGET) =
       let alignment =
         match !Clflags.option_falignfunctions with Some n -> n | None -> Target.default_falignment in
       Target.print_align oc alignment;
-      if not (C2C.atom_is_static name) then
+      if not (Csymbol.is_static name) then
         fprintf oc "	.globl %a\n" Target.symbol name;
       Target.print_optional_fun_info oc;
       let s,e = if !Clflags.option_g then
@@ -83,7 +83,7 @@ module Printer(Target:TARGET) =
         -1,-1 in
       print_debug_label oc s;
       fprintf oc "%a:\n" Target.symbol name;
-      print_location oc (C2C.atom_location name);
+      print_location oc (Csymbol.location name);
       cfi_startproc oc;
       Target.print_instructions oc fn;
       cfi_endproc oc;
@@ -128,7 +128,7 @@ module Printer(Target:TARGET) =
 
 
     let print_init_data oc name il =
-      if C2C.atom_literal name = C2C.String_literal then
+      if Csymbol.literal name = Csymbol.String_literal then
         fprintf oc "	.ascii	\"%s\"\n" (PrintCsyntax.string_of_init il)
       else
         List.iter (print_init oc) il
@@ -139,18 +139,18 @@ module Printer(Target:TARGET) =
       | _  ->
           Debug.symbol_printed (extern_atom name);
           let sec =
-            match C2C.atom_sections name with
+            match Csymbol.sections name with
             | [s] -> s
             |  _  -> Section_data Init
           and align =
-            match C2C.atom_alignof name with
+            match Csymbol.alignof name with
             | Some a -> a
             | None -> 8 in (* 8-alignment is a safe default *)
           let name_sec = Target.name_of_section sec in
           if name_sec <> "COMM" then begin
             fprintf oc "	%s\n" name_sec;
             Target.print_align oc align;
-            if not (C2C.atom_is_static name) then
+            if not (Csymbol.is_static name) then
               fprintf oc "	.globl	%a\n" Target.symbol name;
             fprintf oc "%a:\n" Target.symbol name;
             print_init_data oc name v.gvar_init;
@@ -163,7 +163,7 @@ module Printer(Target:TARGET) =
     let print_globdef oc (name,gdef) =
       match gdef with
       | Gfun (Internal code) ->
-        if not (C2C.atom_is_iso_inline_definition name) then
+        if not (Csymbol.is_iso_inline_definition name) then
           print_function oc name code
       | Gfun (External ef) ->   ()
       | Gvar v -> print_var oc name v
@@ -212,7 +212,7 @@ let print_program oc p =
   if !Clflags.option_g then
     begin
       let atom_to_s s =
-        let s = C2C.atom_sections s in
+        let s = Csymbol.sections s in
         match s with
         | [] -> Target.name_of_section Section_text
         | (Section_user (n,_,_))::_ -> n

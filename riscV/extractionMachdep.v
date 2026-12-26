@@ -24,7 +24,7 @@ Extract Constant Archi.ptr64 => " Configuration.model = ""64"" ".
 
 (* SelectOp *)
 
-Extract Constant SelectOp.symbol_is_relocatable => "C2C.atom_needs_GOT_access".
+Extract Constant SelectOp.symbol_is_relocatable => "Csymbol.needs_GOT_access".
 
 (* Asm *)
 

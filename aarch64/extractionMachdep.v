@@ -29,8 +29,8 @@ Extract Constant Archi.abi =>
 
 Extract Constant SelectOp.symbol_is_relocatable =>
   "match Configuration.system with
-    | ""macos"" -> C2C.atom_is_external
-    | _ -> C2C.atom_needs_GOT_access".
+    | ""macos"" -> Csymbol.is_external
+    | _ -> Csymbol.needs_GOT_access".
 
 (* Asm *)
 
@@ -39,4 +39,4 @@ Extract Constant Asm.symbol_high => "fun _ _ _ -> assert false".
 
 (* Asmgen *)
 
-Extract Constant Asmgen.symbol_is_aligned => "C2C.atom_is_aligned".
+Extract Constant Asmgen.symbol_is_aligned => "Csymbol.is_aligned".
