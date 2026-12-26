@@ -78,6 +78,8 @@ Definition addimm (r1 r2: ireg) (n: int) (k: code) :=
     Paddi r1 r2 (Cint n) :: k
   else if Int.eq (low_s n) Int.zero then
     Paddis r1 r2 (Cint (high_s n)) :: k
+  else if ireg_eq r1 GPR0 then
+    loadimm r1 n (Padd r1 r1 r2 :: k)
   else
     Paddis r1 r2 (Cint (high_s n)) ::
     Paddi r1 r1 (Cint (low_s n)) :: k.

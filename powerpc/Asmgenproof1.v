@@ -289,7 +289,6 @@ Qed.
 
 Lemma addimm_correct:
   forall r1 r2 n k rs m,
-  r1 <> GPR0 ->
   r2 <> GPR0 ->
   exists rs',
      exec_straight ge fn (addimm r1 r2 n k) rs m  k rs' m
@@ -308,7 +307,14 @@ Proof.
   econstructor; split. apply exec_straight_one.
   simpl. rewrite gpr_or_zero_not_zero; auto. auto.
   split. Simpl.
-  generalize (low_high_s n). rewrite H1. rewrite Int.add_zero. congruence.
+  generalize (low_high_s n). rewrite H0. rewrite Int.add_zero. congruence.
+  intros; Simpl.
+  destruct (ireg_eq r1 GPR0).
+  (* loadimm + add *)
+  subst r1. edestruct (loadimm_correct GPR0 n) as (rs1 & A & B & C).
+  econstructor; split.
+  eapply exec_straight_trans. eexact A. apply exec_straight_one. simpl; reflexivity. reflexivity.
+  split. Simpl. rewrite B, Val.add_commut. f_equal. apply C; auto with asmgen.
   intros; Simpl.
   (* addis + addi *)
   econstructor; split. eapply exec_straight_two.
