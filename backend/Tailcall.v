@@ -68,6 +68,24 @@ at most [niter] instructions. *)
 
 Definition niter := 5%nat.
 
+(** A tailcall is possible only if the calling conventions of the current
+    function and the called function agree on the type of the result value
+    and what fix-up actions are taken before returning.
+    For example, on ARM EABI-HF, FP results are returned in FP registers
+    for normal functions, but in integer registers for variadic functions.
+    Likewise, on x86 32 bits, functions returning a struct have a special
+    function epilogue to adjust the stack as mandated by the ABI.
+    To be on the safe side, we do not tail call if any of the two functions
+    is variadic. *)
+
+Definition compatible_signatures (s1 s2: signature) : bool :=
+  xtype_eq s1.(sig_res) s2.(sig_res)
+  && bool_dec s1.(sig_cc).(cc_structret) s2.(sig_cc).(cc_structret)
+  && match s1.(sig_cc).(cc_vararg), s2.(sig_cc).(cc_vararg) with
+       | None, None => true
+       | _, _ => false
+     end.
+
 (** The code transformation is straightforward: call instructions
   followed by an appropriate nop/move/return sequence become
   tail calls; other instructions are unchanged.
@@ -82,8 +100,7 @@ Definition transf_instr (f: function) (pc: node) (instr: instruction) :=
   | Icall sig ros args res s =>
       if is_return niter f s res
       && tailcall_is_possible sig
-      && xtype_eq sig.(sig_res) f.(fn_sig).(sig_res)
-      && bool_dec sig.(sig_cc).(cc_structret) f.(fn_sig).(sig_cc).(cc_structret)
+      && compatible_signatures sig f.(fn_sig)
       then Itailcall sig ros args
       else instr
   | _ => instr
