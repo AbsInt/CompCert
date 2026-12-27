@@ -562,9 +562,9 @@ Nondetfunction builtin_arg (e: expr) :=
   | Eop (Ointconst n) Enil => BA_int n
   | Eop (Olongconst n) Enil => BA_long n
   | Eop (Olea addr) el =>
-      if Archi.ptr64 then BA e else builtin_arg_addr addr el
+      if (negb Archi.ptr64) && addressing_valid addr then builtin_arg_addr addr el else BA e
   | Eop (Oleal addr) el =>
-      if Archi.ptr64 then builtin_arg_addr addr el else BA e
+      if Archi.ptr64 && addressing_valid addr then builtin_arg_addr addr el else BA e
   | Eop Omakelong (Eop (Ointconst h) Enil ::: Eop (Ointconst l) Enil ::: Enil) =>
         BA_long (Int64.ofwords h l)
   | Eop Omakelong (h ::: l ::: Enil) => BA_splitlong (BA h) (BA l)
