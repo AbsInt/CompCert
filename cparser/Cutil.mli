@@ -162,7 +162,7 @@ val is_arith_type : Env.t -> typ -> bool
 val is_pointer_type : Env.t -> typ -> bool
   (* Is type a pointer type? *)
 val is_void_pointer_type : Env.t -> typ -> bool
-  (* Is type [void *] type? *)
+  (* Is type equal to [void *] ? *)
 val is_scalar_type : Env.t -> typ -> bool
   (* Is type integer, float or pointer? *)
 val is_composite_type : Env.t -> typ -> bool

@@ -802,7 +802,11 @@ let is_pointer_type env t =
 
 let is_void_pointer_type env t =
   match unroll env t with
-  | TPtr(t', _) -> is_void_type env t'
+  | TPtr(t', []) ->
+      begin match unroll env t' with
+      | TVoid [] -> true
+      | _ -> false
+      end
   | _ -> false
 
 let is_scalar_type env t =
