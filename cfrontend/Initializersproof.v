@@ -13,7 +13,7 @@
 (** Compile-time evaluation of initializers for global C variables. *)
 
 From Coq Require Import Zwf.
-Require Import Coqlib Maps.
+Require Import Coqlib Maps Decidableplus.
 Require Import Errors Integers Floats Values AST Memory Globalenvs Events Smallstep.
 Require Import Ctypes Cop Csyntax Csem.
 Require Import Initializers.
@@ -24,36 +24,12 @@ Section SOUNDNESS.
 
 Variable ge: genv.
 
-(** * Simple expressions and their big-step semantics *)
+(** * Big-step semantics for simple expressions *)
 
-(** An expression is simple if it contains no assignments and no
-  function calls. *)
-
-Fixpoint simple (a: expr) : Prop :=
-  match a with
-  | Eloc _ _ _ _ => True
-  | Evar _ _ => True
-  | Ederef r _ => simple r
-  | Efield l1 _ _ => simple l1
-  | Eval _ _ => True
-  | Evalof l _ => simple l
-  | Eaddrof l _ => simple l
-  | Eunop _ r1 _ => simple r1
-  | Ebinop _ r1 r2 _ => simple r1 /\ simple r2
-  | Ecast r1 _ => simple r1
-  | Eseqand r1 r2 _ => simple r1 /\ simple r2
-  | Eseqor r1 r2 _ => simple r1 /\ simple r2
-  | Econdition r1 r2 r3 _ => simple r1 /\ simple r2 /\ simple r3
-  | Esizeof _ _ => True
-  | Ealignof _ _ => True
-  | Eassign _ _ _ => False
-  | Eassignop _ _ _ _ _ => False
-  | Epostincr _ _ _ => False
-  | Ecomma r1 r2 _ => simple r1 /\ simple r2
-  | Ecall _ _ _ => False
-  | Ebuiltin _ _ _ _ => False
-  | Eparen r1 _ _ => simple r1
-  end.
+Remark is_simple_sound: forall a, is_simple a = true -> simple a.
+Proof.
+  intros. eapply Decidable_sound. exact H.
+Qed.
 
 (** A big-step semantics for simple expressions.  Similar to the
   big-step semantics from [Cstrategy], with the addition of
@@ -397,23 +373,23 @@ with constval_lvalue:
   constval ge a = OK v' ->
   bf = Full /\ Val.inject inj v' (Vptr b ofs).
 Proof.
-  (* rvalue *)
+- (* rvalue *)
   induction 1; intros vres CV; simpl in CV; try (monadInv CV).
-  (* val *)
++ (* val *)
   destruct v; monadInv CV; constructor.
-  (* rval *)
++ (* rval *)
   assert (constval ge l = OK vres) by (destruct (access_mode ty); congruence).
   exploit constval_lvalue; eauto. intros [A B]. subst bf.
   inv H1; rewrite H3 in CV; congruence.
-  (* addrof *)
++ (* addrof *)
   eapply constval_lvalue; eauto.
-  (* unop *)
++ (* unop *)
   destruct (sem_unary_operation op x (typeof r1) Mem.empty) as [v1'|] eqn:E; inv EQ0.
   exploit (sem_unary_operation_inj inj Mem.empty m).
   intros. rewrite mem_empty_not_weak_valid_pointer in H2; discriminate.
   eexact E. eauto.
   intros [v' [A B]]. congruence.
-  (* binop *)
++ (* binop *)
   destruct (sem_binary_operation ge op x (typeof r1) x0 (typeof r2) Mem.empty) as [v1'|] eqn:E; inv EQ2.
   exploit (sem_binary_operation_inj inj Mem.empty m).
   intros. rewrite mem_empty_not_valid_pointer in H3; discriminate.
@@ -422,54 +398,58 @@ Proof.
   intros. rewrite mem_empty_not_valid_pointer in H3; discriminate.
   eauto. eauto. eauto.
   intros [v' [A B]]. congruence.
-  (* cast *)
++ (* cast *)
   eapply sem_cast_match; eauto.
-  (* sizeof *)
++ (* sizeof *)
   auto.
-  (* alignof *)
++ (* alignof *)
   auto.
-  (* seqand *)
-  destruct (bool_val x (typeof r1) Mem.empty) as [b|] eqn:E; inv EQ2.
++ (* seqand 2 *)
+  destruct (bool_val x (typeof r1) Mem.empty) as [b|] eqn:E; inv EQ0.
   exploit bool_val_match. eexact E. eauto. instantiate (1 := m). intros E'.
   assert (b = true) by congruence. subst b.
+  monadInv H4.
   eapply sem_cast_match; eauto.
-  destruct (bool_val x (typeof r1) Mem.empty) as [b|] eqn:E; inv EQ2.
++ (* seqand 1 *)
+  destruct (bool_val x (typeof r1) Mem.empty) as [b|] eqn:E; inv EQ0.
   exploit bool_val_match. eexact E. eauto. instantiate (1 := m). intros E'.
-  assert (b = false) by congruence. subst b. inv H2. auto.
-  (* seqor *)
-  destruct (bool_val x (typeof r1) Mem.empty) as [b|] eqn:E; inv EQ2.
+  assert (b = false) by congruence. subst b. monadInv H2. auto.
++ (* seqor 2 *)
+  destruct (bool_val x (typeof r1) Mem.empty) as [b|] eqn:E; inv EQ0.
   exploit bool_val_match. eexact E. eauto. instantiate (1 := m). intros E'.
   assert (b = false) by congruence. subst b.
+  monadInv H4.
   eapply sem_cast_match; eauto.
-  destruct (bool_val x (typeof r1) Mem.empty) as [b|] eqn:E; inv EQ2.
++ (* seqor 1 *)
+  destruct (bool_val x (typeof r1) Mem.empty) as [b|] eqn:E; inv EQ0.
   exploit bool_val_match. eexact E. eauto. instantiate (1 := m). intros E'.
-  assert (b = true) by congruence. subst b. inv H2. auto.
-  (* conditional *)
-  destruct (bool_val x (typeof r1) Mem.empty) as [b'|] eqn:E; inv EQ3.
+  assert (b = true) by congruence. subst b. monadInv H2. auto.
++ (* conditional *)
+  destruct (bool_val x (typeof r1) Mem.empty) as [b'|] eqn:E; inv EQ0.
   exploit bool_val_match. eexact E. eauto. instantiate (1 := m). intros E'.
   assert (b' = b) by congruence. subst b'.
-  destruct b; eapply sem_cast_match; eauto.
-  (* comma *)
+  destruct b; monadInv H4; eapply sem_cast_match; eauto.
++ (* comma *)
   auto.
-  (* paren *)
++ (* paren *)
   eapply sem_cast_match; eauto.
 
-  (* lvalue *)
+- (* lvalue *)
   induction 1; intros v' CV; simpl in CV; try (monadInv CV).
-  (* var local *)
++ (* var local *)
   split; auto. unfold empty_env in H. rewrite PTree.gempty in H. congruence.
-  (* var_global *)
++ (* var_global *)
   split; auto. econstructor. unfold inj. rewrite H0. eauto. auto.
-  (* deref *)
++ (* deref *)
   split; eauto.
-  (* field struct *)
++ (* field struct *)
   rewrite H0 in EQ. monadInv EQ. destruct x0; monadInv EQ2.
   unfold lookup_composite in EQ0; rewrite H1 in EQ0; monadInv EQ0.
   exploit constval_rvalue; eauto. intro MV.
   split. congruence.
   replace x with delta by congruence.
   apply (add_offset_match _ _ _ _ MV).
-  (* field union *)
++ (* field union *)
   rewrite H0 in EQ. monadInv EQ. destruct x0; monadInv EQ2.
   unfold lookup_composite in EQ0; rewrite H1 in EQ0; monadInv EQ0.
   exploit constval_rvalue; eauto. intro MV.
@@ -481,9 +461,11 @@ Qed.
 Lemma constval_simple:
   forall a v, constval ge a = OK v -> simple a.
 Proof.
-  induction a; simpl; intros vx CV; try (monadInv CV); eauto.
-  destruct (access_mode ty); discriminate || eauto.
-  intuition eauto.
+  induction a; simpl; intros vx CV; try (monadInv CV); eauto using is_simple_sound.
+- destruct (access_mode ty); discriminate || eauto.
+- destruct bool_val as [[] | ]; monadInv EQ0; eauto using is_simple_sound.
+- destruct bool_val as [[] | ]; monadInv EQ0; eauto using is_simple_sound.
+- destruct bool_val as [[] | ]; monadInv EQ0; eauto 6 using is_simple_sound.
 Qed.
 
 (** Soundness of [constval] with respect to the reduction semantics. *)
