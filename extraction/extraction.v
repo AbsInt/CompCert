@@ -40,7 +40,8 @@ Extract Inlined Constant Datatypes.snd => "snd".
 
 Extraction Inline DecidableClass.Decidable_witness DecidableClass.decide
    Decidableplus.Decidable_and Decidableplus.Decidable_or
-   Decidableplus.Decidable_not Decidableplus.Decidable_implies.
+   Decidableplus.Decidable_not Decidableplus.Decidable_implies
+   Decidableplus.Decidable_True Decidableplus.Decidable_False.
 
 (* Wfsimpl *)
 Extraction Inline Wfsimpl.Fix Wfsimpl.Fixm.
