@@ -381,5 +381,9 @@ and is_constant_lval env e =
       is_constant_init env i
   | _ -> false
 
+(* Implementation of [is_null_constant] in [Cutil.ml].
+   Check whether a C expression is an integer constant expression with value 0.
+*)
 
-
+let _ =
+  Cutil.fwd_is_null_constant := (fun env e -> integer_expr env e = Some 0L)
