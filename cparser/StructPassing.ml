@@ -115,7 +115,7 @@ let or4 a b c d = or2 (or2 (or2 a b) c) d
 
 let lshift a nbytes =
   if nbytes = 0 then a else
-    { edesc = EBinop(Oshl, a, intconst (Int64.of_int (nbytes * 8)) IInt, uint);
+    { edesc = EBinop(Oshl, ecast uint a, intconst (Int64.of_int (nbytes * 8)) IInt, uint);
       etyp = uint }
 
 let offsetptr base ofs =
