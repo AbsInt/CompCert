@@ -2899,7 +2899,7 @@ let elab_fundef genv spec name defs body loc =
       fatal_error loc "parameter name omitted";
     if wrap incomplete_type loc env ty then
       fatal_error loc "parameter '%s' has incomplete type %a" id.C.name (print_typ env) ty;
-    Env.add_ident env id Storage_default ty
+    Env.add_ident env id Storage_auto ty
   in
   (* Enter parameters and extra declarations in the local environment.
      For K&R functions this hasn't been done yet.

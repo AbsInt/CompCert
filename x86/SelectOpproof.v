@@ -989,11 +989,13 @@ Proof.
   intros until v. unfold builtin_arg; case (builtin_arg_match a); intros; InvEval.
 - constructor.
 - constructor.
-- destruct Archi.ptr64 eqn:SF. 
+- destruct andb eqn:E.
++ InvBooleans. apply negb_true_iff in H0.
+  inv H. eapply eval_builtin_arg_addr. eauto. unfold Op.eval_addressing; rewrite H0; assumption.
 + constructor; auto.
-+ inv H. eapply eval_builtin_arg_addr. eauto. unfold Op.eval_addressing; rewrite SF; assumption.
-- destruct Archi.ptr64 eqn:SF. 
-+ inv H. eapply eval_builtin_arg_addr. eauto. unfold Op.eval_addressing; rewrite SF; assumption.
+- destruct andb eqn:E.
++ InvBooleans.
+  inv H. eapply eval_builtin_arg_addr. eauto. unfold Op.eval_addressing; rewrite H0; assumption.
 + constructor; auto.
 - simpl in H5. inv H5. constructor.
 - constructor; auto.

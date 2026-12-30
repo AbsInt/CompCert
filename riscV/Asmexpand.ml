@@ -236,15 +236,19 @@ let expand_builtin_memcpy_big sz al src dst =
       (Plh (X31, s, Ofsimm _0), Psh (X31, d, Ofsimm _0), _2)
     else
       (Plb (X31, s, Ofsimm _0), Psb (X31, d, Ofsimm _0), _1) in
-  expand_loadimm64 X7 Z.(div sz chunksize);
+  if Archi.ptr64
+  then expand_loadimm64 X7 Z.(div sz chunksize)
+  else expand_loadimm32 X7 Z.(div sz chunksize);
   let lbl = new_label () in
   emit (Plabel lbl);
   emit load;
   expand_addptrofs s s chunksize;
-  emit (Paddiw(X7, X X7, _m1));
+  expand_addptrofs X7 X7 (Integers.Ptrofs.repr Z.mone);
   emit store;
   expand_addptrofs d d chunksize;
-  emit (Pbnew (X X7, X0, lbl))
+  if Archi.ptr64
+  then emit (Pbnel (X X7, X0, lbl))
+  else emit (Pbnew (X X7, X0, lbl))
 
 let expand_builtin_memcpy sz al args =
   let (dst, src) =

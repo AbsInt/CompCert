@@ -131,7 +131,9 @@ Remark addimm_label:
 Proof.
   intros; unfold addimm.
   case (Int.eq (high_s n) Int.zero). TailNoLabel.
-  case (Int.eq (low_s n) Int.zero); TailNoLabel.
+  case (Int.eq (low_s n) Int.zero). TailNoLabel.
+  destruct (ireg_eq r1 GPR0). eapply tail_nolabel_trans. apply loadimm_label. TailNoLabel.
+  TailNoLabel.
 Qed.
 Hint Resolve addimm_label: labels.
 

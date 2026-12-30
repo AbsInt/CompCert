@@ -240,8 +240,8 @@ let expand_builtin_memcpy_big sz al src dst =
   emit (Plabel lbl);
   emit (Pldp(X16, X17, ADpostincr(RR1 X30, _16)));
   emit (Pstp(X16, X17, ADpostincr(RR1 X14, _16)));
-  emit (Psubimm(W, RR1 X15, RR1 X15, _1));
-  emit (Pcbnz(W, X15, lbl));
+  emit (Psubimm(X, RR1 X15, RR1 X15, _1));
+  emit (Pcbnz(X, X15, lbl));
   if Z.(ge (modulo sz _16) _8) then begin
     emit (Pldrx(X16, ADpostincr(RR1 X30, _8)));
     emit (Pstrx(X16, ADpostincr(RR1 X14, _8)))
