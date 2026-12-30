@@ -180,13 +180,13 @@ let bswap_write loc env lhs rhs =
         lookup_function env (sprintf "__builtin_write%d_reversed" bsize) in
       let fn = {edesc = EVar id; etyp = fty} in
       let args = [ecast_opt env (TPtr(aty,[])) (eaddrof lhs);
-                  ecast_opt env aty rhs] in
+                  ecast_opt env ty rhs] in
       {edesc = ECall(fn, args); etyp = TVoid[]}
     end else begin
       let (id, fty) =
         lookup_function env (sprintf "__builtin_bswap%d" bsize) in
       let fn = {edesc = EVar id; etyp = fty} in
-      let args = [ecast_opt env aty rhs] in
+      let args = [ecast_opt env ty rhs] in
       let call = {edesc = ECall(fn, args); etyp = aty} in
       eassign lhs (ecast_opt env ty call)
     end
@@ -219,7 +219,12 @@ let transf_expr loc env ctx e =
          is_byteswapped_ptr e1.etyp fieldname)
     | EBinop(Oindex, e1, e2, tyres) ->
         let (e1', swap) = lvalue e1 in
-        ({edesc = EBinop(Oindex, e1', texp Val e2, tyres); etyp = e.etyp}, swap)
+        if is_array_type env e1.etyp then begin
+          ({edesc = EBinop(Oindex, e1', texp Val e2, tyres); etyp = e.etyp}, swap)
+        end else begin
+          let e1'' = if swap then bswap_read loc env e1' else e1' in
+          ({edesc = EBinop(Oindex, e1'', texp Val e2, tyres); etyp = e.etyp}, false)
+        end
     | _ ->
         (texp Val e, false)
 
@@ -330,10 +335,15 @@ let transf_init loc env i =
      byte-swapping is needed, with target type [ty] *)
   let rec trinit swap = function
   | Init_single e as i ->
+      (* A constant expression performs no memory accesses, so it should be
+         invariant by the byte-swapping transformation.  However, we
+         still need to check that it doesn't take the address of a
+         byte-swapped field.  So, we translate the constant expression. *)
+      let e' = transf_expr loc env Val e in
       begin match swap with
-      | None -> i
+      | None -> Init_single e'
       | Some ty ->
-          match Ceval.constant_expr env ty e with
+          match Ceval.constant_expr env ty e' with
           | Some(CInt(n, ik, _)) ->
               let n' = byteswap_int (sizeof_ikind ik) n in
               Init_single {edesc = EConst(CInt(n', ik, "")); etyp = e.etyp}
