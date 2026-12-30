@@ -70,6 +70,20 @@ Next Obligation.
   eapply Decidable_complete. apply H. eapply Decidable_sound; eauto.
 Qed.
 
+Global Program Instance Decidable_True : Decidable True := {
+  Decidable_witness := true
+}.
+Next Obligation.
+  intuition auto.
+Qed.
+
+Global Program Instance Decidable_False : Decidable False := {
+  Decidable_witness := false
+}.
+Next Obligation.
+  intuition congruence.
+Qed.
+
 (** Deciding equalities. *)
 
 Program Definition Decidable_eq {A: Type} (eqdec: forall (x y: A), {x=y} + {x<>y}) (x y: A) : Decidable (eq x y) := {|

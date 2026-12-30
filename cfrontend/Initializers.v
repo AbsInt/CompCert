@@ -12,11 +12,49 @@
 
 (** Compile-time evaluation of initializers for global C variables. *)
 
-Require Import Coqlib Maps Errors.
+Require Import Coqlib Decidableplus Maps Errors.
 Require Import Integers Floats Values AST Memory Globalenvs.
 Require Import Ctypes Cop Csyntax.
 
 Open Scope error_monad_scope.
+
+(** * Simple expressions *)
+
+(** An expression is simple if it contains no assignments and no
+  function calls. *)
+
+Fixpoint simple (a: expr) : Prop :=
+  match a with
+  | Eloc _ _ _ _ => True
+  | Evar _ _ => True
+  | Ederef r _ => simple r
+  | Efield l1 _ _ => simple l1
+  | Eval _ _ => True
+  | Evalof l _ => simple l
+  | Eaddrof l _ => simple l
+  | Eunop _ r1 _ => simple r1
+  | Ebinop _ r1 r2 _ => simple r1 /\ simple r2
+  | Ecast r1 _ => simple r1
+  | Eseqand r1 r2 _ => simple r1 /\ simple r2
+  | Eseqor r1 r2 _ => simple r1 /\ simple r2
+  | Econdition r1 r2 r3 _ => simple r1 /\ simple r2 /\ simple r3
+  | Esizeof _ _ => True
+  | Ealignof _ _ => True
+  | Eassign _ _ _ => False
+  | Eassignop _ _ _ _ _ => False
+  | Epostincr _ _ _ => False
+  | Ecomma r1 r2 _ => simple r1 /\ simple r2
+  | Ecall _ _ _ => False
+  | Ebuiltin _ _ _ _ => False
+  | Eparen r1 _ _ => simple r1
+  end.
+
+Local Instance Decidable_simple (a: expr) : Decidable (simple a).
+Proof.
+  induction a; simpl; eauto with typeclass_instances.
+Defined.
+
+Definition is_simple (a: expr) : bool := decide (simple a).
 
 (** * Evaluation of compile-time constant expressions *)
 
@@ -84,31 +122,27 @@ Fixpoint constval (ce: composite_env) (a: expr) : res val :=
       OK (Vptrofs (Ptrofs.repr (alignof ce ty1)))
   | Eseqand r1 r2 ty =>
       do v1 <- constval ce r1;
-      do v2 <- constval ce r2;
       match bool_val v1 (typeof r1) Mem.empty with
-      | Some true => do_cast v2 (typeof r2) type_bool
-      | Some false => OK (Vint Int.zero)
+      | Some true  => do v2 <- constval ce r2; do_cast v2 (typeof r2) type_bool
+      | Some false => assertion (is_simple r2); OK (Vint Int.zero)
       | None => Error(msg "undefined && operation")
       end
   | Eseqor r1 r2 ty =>
       do v1 <- constval ce r1;
-      do v2 <- constval ce r2;
       match bool_val v1 (typeof r1) Mem.empty with
-      | Some false => do_cast v2 (typeof r2) type_bool
-      | Some true => OK (Vint Int.one)
+      | Some false => do v2 <- constval ce r2; do_cast v2 (typeof r2) type_bool
+      | Some true  => assertion (is_simple r2); OK (Vint Int.one)
       | None => Error(msg "undefined || operation")
       end
   | Econdition r1 r2 r3 ty =>
       do v1 <- constval ce r1;
-      do v2 <- constval ce r2;
-      do v3 <- constval ce r3;
       match bool_val v1 (typeof r1) Mem.empty with
-      | Some true => do_cast v2 (typeof r2) ty
-      | Some false => do_cast v3 (typeof r3) ty
+      | Some true  => do v2 <- constval ce r2; assertion (is_simple r3); do_cast v2 (typeof r2) ty
+      | Some false => do v3 <- constval ce r3; assertion (is_simple r2); do_cast v3 (typeof r3) ty
       | None => Error(msg "condition is undefined")
       end
   | Ecomma r1 r2 ty =>
-      do v1 <- constval ce r1; constval ce r2
+      assertion (is_simple r1); constval ce r2
   | Evar x ty =>
       OK(Vptr x Ptrofs.zero)
   | Ederef r ty =>
