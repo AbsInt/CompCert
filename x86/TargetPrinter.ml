@@ -140,7 +140,7 @@ module ELF_System : SYSTEM =
 
     let symbol_function oc symb =
       symbol_paren oc symb;
-      if SelectOp.symbol_is_relocatable symb then fprintf oc "@PLT"
+      if Op.symbol_is_relocatable symb then fprintf oc "@PLT"
 
     let label = elf_label
 
@@ -907,7 +907,7 @@ module Target(System: SYSTEM):TARGET =
     let print_align = print_align
 
     let print_comm_symb oc sz name align =
-      if C2C.atom_is_static name
+      if Csymbol.is_static name
       then System.print_lcomm_decl oc name sz align
       else System.print_comm_decl oc name sz align
 

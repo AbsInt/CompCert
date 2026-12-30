@@ -48,12 +48,14 @@
 	.thumb; \
 	.thumb_func; \
 	.global f; \
+        .hidden f; \
 f:
 #else
 #define FUNCTION(f) \
 	.text; \
 	.arm; \
 	.global f; \
+        .hidden f; \
 f:
 #endif
 

@@ -863,7 +863,7 @@ module Target (System : SYSTEM):TARGET =
 
     let print_comm_symb oc sz name align =
       fprintf oc "	%s	%a, %s, %d\n"
-        (if C2C.atom_is_static name then ".lcomm" else ".comm")
+        (if Csymbol.is_static name then ".lcomm" else ".comm")
         symbol name
         (Z.to_string sz)
         align

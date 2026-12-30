@@ -13,7 +13,6 @@
 
 open Asm
 open AST
-open C2C
 open Json
 open Sections
 
@@ -70,10 +69,10 @@ let pp_int_opt pp = function
   | Some i -> pp_jint pp i
 
 let pp_fundef pp_inst pp (name,fn) =
-  let alignment = atom_alignof name
-  and inline = atom_inline name = Inline
-  and static = atom_is_static name
-  and c_section,l_section,j_section = match (atom_sections name) with [a;b;c] -> a,b,c | _ -> assert false in
+  let alignment = Csymbol.alignof name
+  and inline = Csymbol.inline name = Csymbol.Inline
+  and static = Csymbol.is_static name
+  and c_section,l_section,j_section = match (Csymbol.sections name) with [a;b;c] -> a,b,c | _ -> assert false in
   pp_jobject_start pp;
   pp_jmember ~first:true pp "Fun Name" pp_atom name;
   pp_jmember pp "Fun Storage Class" pp_storage static;
@@ -102,9 +101,9 @@ let pp_init_data pp = function
     pp_jsingle_object pp "Init_addrof" pp_addr_of (p,i)
 
 let pp_vardef pp (name,v) =
-  let alignment = atom_alignof name
-  and static = atom_is_static name
-  and section = match  (atom_sections name) with [s] -> s | _ -> assert false in(* Should only have one section *)
+  let alignment = Csymbol.alignof name
+  and static = Csymbol.is_static name
+  and section = match  (Csymbol.sections name) with [s] -> s | _ -> assert false in(* Should only have one section *)
   pp_jobject_start pp;
   pp_jmember ~first:true pp "Var Name" pp_atom name;
   pp_jmember pp "Var Readonly" pp_jbool v.gvar_readonly;
@@ -120,7 +119,7 @@ let pp_program pp pp_inst prog =
       match def with
       | Gfun (Internal f) ->
         (* No assembly is generated for non static inline functions *)
-        if not (atom_is_iso_inline_definition ident) then
+        if not (Csymbol.is_iso_inline_definition ident) then
           vars,(ident,f)::funs
         else
           vars,funs

@@ -79,7 +79,7 @@ let inlining_analysis (p: program) =
 (* Test whether a function is static and called only once *)
 let static_called_once id io =
   if !Clflags.option_finline_functions_called_once then
-    C2C.atom_is_static id && call_count id io <= 1 && not (address_taken id io)
+    Csymbol.is_static id && call_count id io <= 1 && not (address_taken id io)
   else
     false
 
@@ -87,9 +87,9 @@ let static_called_once id io =
 
 let should_inline (io: inlining_info) (id: ident) (f: coq_function) =
   if !Clflags.option_finline then begin
-    match C2C.atom_inline id with
-    | C2C.Inline -> true
-    | C2C.Noinline -> false
-    | C2C.No_specifier -> static_called_once id io
+    match Csymbol.inline id with
+    | Csymbol.Inline -> true
+    | Csymbol.Noinline -> false
+    | Csymbol.No_specifier -> static_called_once id io
   end else
     false

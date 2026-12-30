@@ -57,6 +57,7 @@ _\name:
 	.text; \
         .balign 16; \
 	.globl f; \
+        .hidden f; \
 f:
 
 #define ENDFUNCTION(f) \

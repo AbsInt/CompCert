@@ -650,7 +650,7 @@ module Target(System: SYSTEM): TARGET =
     let print_optional_fun_info _ = ()
 
     let print_comm_symb oc sz name align =
-      if C2C.atom_is_static name
+      if Csymbol.is_static name
       then print_lcomm_decl oc name sz align
       else print_comm_decl oc name sz align
 

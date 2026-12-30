@@ -42,6 +42,7 @@
 #define FUNCTION(f) \
 	.text; \
 	.globl f; \
+        .hidden f; \
 	.align 16; \
 f:
 

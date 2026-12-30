@@ -21,134 +21,7 @@ open! Floats
 open Values
 open Ctypes
 open Csyntax
-
-(** ** Extracting information about global variables from their atom *)
-
-(** Record useful information about global variables and functions,
-  and associate it with the corresponding atoms. *)
-
-type inline_status =
-  | No_specifier (* No inline specifier and no noinline attribute *)
-  | Noinline     (* The atom is declared with the noinline attribute *)
-  | Inline       (* The atom is declared inline *)
-
-type literal_status =
-  | No_literal
-  | String_literal
-  | Wide_string_literal
-
-type atom_info =
-  { a_storage: C.storage;              (* storage class *)
-    a_defined: bool;                   (* defined in the current comp. unit? *)
-    a_size: int64 option;              (* size in bytes *)
-    a_alignment: int option;           (* alignment *)
-    a_sections: Sections.section_name list; (* in which section to put it *)
-      (* 1 section for data, 3 sections (code/lit/jumptbl) for functions *)
-    a_access: Sections.access_mode;    (* access mode, e.g. small data area *)
-    a_inline: inline_status;           (* function declared inline? *)
-    a_literal: literal_status;         (* is this a string literal? *)
-    a_loc: location                    (* source location *)
-}
-
-let decl_atom : (AST.ident, atom_info) Hashtbl.t = Hashtbl.create 103
-
-let atom_is_static a =
-  try
-    (Hashtbl.find decl_atom a).a_storage = C.Storage_static
-  with Not_found ->
-    false
-
-(* Is it possible for symbol [a] to be defined in a DLL?
-   Yes, unless [a] is defined in the current compilation unit, or is static.
-   (This criterion is appropriate for macOS and for Cygwin; for ELF,
-    see [atom_needs_GOT_access] below.)  *)
-let atom_is_external a =
-  match Hashtbl.find decl_atom a with
-  | { a_defined = true } -> false
-  | { a_storage = C.Storage_static } -> false
-  | { a_storage = C.Storage_default; a_size = Some _ } -> !Clflags.option_fcommon
-  | _ -> true
-  | exception Not_found -> true
-
-(* In ELF PIC code, all non-static symbols must be accessed through
-   the GOT, even if they are defined in the current compilation unit.
-   (This is to allow symbol interposition by the dynamic loader.)
-   In ELF PIE code, there is no interposition, so locally-defined
-   symbols do not need GOT access.
-   In non-PIC, non-PIE mode, the GOT is unused. *)
-let atom_needs_GOT_access a =
-  if !Clflags.option_fpic then
-    not (atom_is_static a)
-  else if !Clflags.option_fpie then
-    atom_is_external a
-  else
-    false
-
-let atom_alignof a =
-  try
-    (Hashtbl.find decl_atom a).a_alignment
-  with Not_found ->
-    None
-
-let atom_is_aligned a sz =
-  match atom_alignof a with
-  | None -> false
-  | Some align -> align mod (Z.to_int sz) = 0
-
-let atom_sections a =
-  try
-    (Hashtbl.find decl_atom a).a_sections
-  with Not_found ->
-    []
-
-let atom_is_small_data a ofs  =
-  try
-    let info = Hashtbl.find decl_atom a in
-    info.a_access = Sections.Access_near
-    && (match info.a_size with
-        | None -> false
-        | Some sz ->
-            let ofs = camlint64_of_ptrofs ofs in 0L <= ofs && ofs < sz)
-  with Not_found ->
-    false
-
-let atom_is_rel_data a ofs =
-  try
-    (Hashtbl.find decl_atom a).a_access = Sections.Access_far
-  with Not_found ->
-    false
-
-let atom_inline a =
-  try
-    (Hashtbl.find decl_atom a).a_inline
-  with Not_found ->
-    No_specifier
-
-(** Iso C99 defines inline definitions of functions as functions
-    with inline specifier and without extern. These functions do
-    not provide an external definition. In the case of non static
-    functions this means that no code should be generated for these
-    functions. *)
-let atom_is_iso_inline_definition a =
-  try
-    let i = Hashtbl.find decl_atom a in
-    match i.a_storage with
-    | C.Storage_default -> i.a_inline = Inline
-    | _ -> false
-  with Not_found ->
-    false
-
-let atom_location a =
-  try
-    (Hashtbl.find decl_atom a).a_loc
-  with Not_found ->
-    Cutil.no_loc
-
-let atom_literal a =
-  try
-    (Hashtbl.find decl_atom a).a_literal
-  with Not_found ->
-    No_literal
+open Csymbol
 
 (** The current environment of composite definitions *)
 
@@ -629,16 +502,16 @@ let name_for_string_literal s =
     let name = gensym_string_literal () in
     let id = intern_string name in
     let mergeable = if is_C_string s then 1 else 0 in
-    Hashtbl.add decl_atom id
-      { a_storage = C.Storage_static;
-        a_defined = true;
-        a_alignment = Some 1;
-        a_size = Some (Int64.of_int (String.length s + 1));
-        a_sections = [Sections.for_stringlit mergeable];
-        a_access = Sections.Access_default;
-        a_inline = No_specifier;
-        a_literal = String_literal;
-        a_loc = Cutil.no_loc };
+    Csymbol.declare id
+      { storage = C.Storage_static;
+        defined = true;
+        alignment = Some 1;
+        size = Some (Int64.of_int (String.length s + 1));
+        sections = [Sections.for_stringlit mergeable];
+        access = Sections.Access_default;
+        inline = No_specifier;
+        literal = String_literal;
+        loc = Cutil.no_loc };
     Hashtbl.add stringTable s id;
     id
 
@@ -665,17 +538,17 @@ let name_for_wide_string_literal s ik =
     let id = intern_string name in
     let wchar_size = Cutil.sizeof_ikind ik in
     let mergeable = if is_C_wide_string s then wchar_size else 0 in
-    Hashtbl.add decl_atom id
-      { a_storage = C.Storage_static;
-        a_defined = true;
-        a_alignment = Some wchar_size;
-        a_size = Some (Int64.(mul (of_int (List.length s + 1))
+    Csymbol.declare id
+      { storage = C.Storage_static;
+        defined = true;
+        alignment = Some wchar_size;
+        size = Some (Int64.(mul (of_int (List.length s + 1))
                                   (of_int wchar_size)));
-        a_sections = [Sections.for_stringlit mergeable];
-        a_access = Sections.Access_default;
-        a_inline = No_specifier;
-        a_literal = Wide_string_literal;
-        a_loc = Cutil.no_loc };
+        sections = [Sections.for_stringlit mergeable];
+        access = Sections.Access_default;
+        inline = No_specifier;
+        literal = Wide_string_literal;
+        loc = Cutil.no_loc };
     Hashtbl.add wstringTable (s, ik) id;
     id
 
@@ -1202,16 +1075,16 @@ let convertFundef loc env fd =
     else
       No_specifier in
   Debug.atom_global fd.fd_name id';
-  Hashtbl.add decl_atom id'
-    { a_storage = fd.fd_storage;
-      a_defined = true;
-      a_alignment = None;
-      a_size = None;
-      a_sections = Sections.for_function env loc id' fd.fd_attrib;
-      a_access = Sections.Access_default;
-      a_inline = inline;
-      a_literal = No_literal;
-      a_loc = loc };
+  Csymbol.declare id'
+    { storage = fd.fd_storage;
+      defined = true;
+      alignment = None;
+      size = None;
+      sections = Sections.for_function env loc id' fd.fd_attrib;
+      access = Sections.Access_default;
+      inline = inline;
+      literal = No_literal;
+      loc = loc };
   (id',  AST.Gfun(Ctypes.Internal
           {fn_return = ret;
            fn_callconv = convertCallconv fd.fd_ret (Some fd.fd_params)
@@ -1295,16 +1168,16 @@ let convertGlobvar loc env (sto, id, ty, optinit) =
                    id.name (Z.to_string sz);
   if sto <> C.Storage_extern && Cutil.incomplete_type env ty then
     error "'%s' has incomplete type" id.name;
-  Hashtbl.add decl_atom id'
-    { a_storage = sto;
-      a_defined = optinit <> None;
-      a_alignment = Some (Z.to_int al);
-      a_size = Some (Z.to_int64 sz);
-      a_sections = [section];
-      a_access = access;
-      a_inline = No_specifier;
-      a_literal = No_literal;
-      a_loc = loc };
+  Csymbol.declare id'
+    { storage = sto;
+      defined = optinit <> None;
+      alignment = Some (Z.to_int al);
+      size = Some (Z.to_int64 sz);
+      sections = [section];
+      access = access;
+      inline = No_specifier;
+      literal = No_literal;
+      loc = loc };
   let volatile = List.mem C.AVolatile attr in
   let readonly = List.mem C.AConst attr && not volatile in
   (id',  AST.Gvar { AST.gvar_info = ty'; gvar_init = init';
@@ -1505,7 +1378,7 @@ let cleanupGlobals p =
 
 let public_globals gl =
   List.fold_left
-    (fun accu (id, g) -> if atom_is_static id then accu else id :: accu)
+    (fun accu (id, g) -> if Csymbol.is_static id then accu else id :: accu)
     [] gl
 
 (** Complete the debug information of struct/unions *)
@@ -1548,7 +1421,7 @@ let debug_set_struct_ofs env typs =
 let convertProgram p =
   Diagnostics.reset();
   stringNum := 0;
-  Hashtbl.clear decl_atom;
+  Csymbol.reset();
   Hashtbl.clear stringTable;
   Hashtbl.clear wstringTable;
   let p = cleanupGlobals (Env.initial_declarations() @ p) in

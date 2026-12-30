@@ -46,13 +46,6 @@ Local Open Scope cminorsel_scope.
 
 (** ** Constants **)
 
-(** External oracle to determine whether a symbol should be addressed
-  through [Oindirectsymbol] or can be addressed via [Oleal Aglobal].
-  Indirect access is needed for data symbols imported from shared libraries
-  in macOS and Cygwin, and for PIC code in ELF. *)
-
-Parameter symbol_is_relocatable: ident -> bool.
-
 Definition Olea_ptr (a: addressing) := if Archi.ptr64 then Oleal a else Olea a.
 
 Definition addrsymbol (id: ident) (ofs: ptrofs) :=
