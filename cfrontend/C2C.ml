@@ -548,6 +548,17 @@ let rec convertTypArgs env tl el =
   | (id, t1) :: tl, e1 :: el ->
       convertTyp env t1 :: convertTypArgs env tl el
 
+(* Convert type of a local variable, with warnings for excessive alignment. *)
+
+let convertTypLocalVar env id ty =
+  let t = convertTyp env ty in
+  let al = Ctypes.alignof !comp_env t and sz = Ctypes.sizeof !comp_env t in
+  let na = Memdata.min_safe_alignment sz in
+  if Z.(gt al na) then
+    warning Diagnostics.Unnamed "variable '%s' has increased alignment %s.  Since it is allocated in the stack, only alignment %s can be guaranteed."
+            id.name (Z.to_string al) (Z.to_string na);
+  t
+
 (* Convert types for the arguments to inline asm statements and to
    the special built-in functions __builtin_annot, __builtin_ais_annot_
    and __builtin_debug.  The types are taken from the types of the
@@ -1179,7 +1190,7 @@ let convertFundef loc env fd =
       (fun (id, ty) ->
         let id' = intern_string id.name in
         Debug.atom_parameter fd.fd_name id id';
-        (id', convertTyp env ty))
+        (id', convertTypLocalVar env id ty))
       fd.fd_params in
   let vars =
     List.map
@@ -1190,7 +1201,7 @@ let convertFundef loc env fd =
           unsupported "initialized local variable";
         let id' = intern_string id.name in
         Debug.atom_local_variable id id';
-        (id', convertTyp env ty))
+        (id', convertTypLocalVar env id ty))
       fd.fd_locals in
   let body' = convertStmt env fd.fd_body in
   let id' = intern_string fd.fd_name.name in
